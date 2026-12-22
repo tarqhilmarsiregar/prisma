@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+build/
+.env
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+public/uploads/*
+!public/uploads/.gitkeep
+!public/uploads/seed-*
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

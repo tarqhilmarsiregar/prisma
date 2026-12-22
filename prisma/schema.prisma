@@ -1,0 +1,125 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum AuthSource {
+  CAMPUS_API
+  LOCAL
+}
+
+enum Role {
+  MAHASISWA
+  DOSEN
+  ADMIN_LPM
+}
+
+enum ProjectType {
+  SKRIPSI
+  PROYEK_MATKUL
+  MAGANG
+  KOMPETISI
+}
+
+enum ProjectStatus {
+  DRAFT
+  PENDING_REVIEW
+  REVISION_NEEDED
+  PUBLISHED
+  ARCHIVED
+}
+
+model ProgramStudi {
+  id       String    @id @default(cuid())
+  kode     String    @unique
+  nama     String
+  users    User[]
+  projects Project[]
+}
+
+model AcademicYear {
+  id       String    @id @default(cuid())
+  kode     String    @unique
+  isActive Boolean   @default(false)
+  projects Project[]
+}
+
+model User {
+  id                 String          @id @default(cuid())
+  identifier         String          @unique
+  name               String
+  email              String?         @unique
+  passwordHash       String?
+  authSource         AuthSource      @default(CAMPUS_API)
+  role               Role            @default(MAHASISWA)
+  rawGroups          Json?
+  bio                String?         @db.Text
+  linkedinUrl        String?
+  githubUrl          String?
+  prodiId            String?
+  prodi              ProgramStudi?   @relation(fields: [prodiId], references: [id], onDelete: SetNull)
+  supervisedProjects Project[]       @relation("ProjectSupervisor")
+  projectMemberships ProjectMember[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([role])
+  @@index([prodiId])
+}
+
+model Project {
+  id                  String          @id @default(cuid())
+  slug                String          @unique
+  title               String
+  tagline             String          @db.Text
+  problemStatement    String          @db.Text
+  solutionDescription String          @db.Text
+  type                ProjectType
+  category            String
+  techStack           Json
+  prodiId             String
+  prodi               ProgramStudi    @relation(fields: [prodiId], references: [id], onDelete: Restrict)
+  academicYearId      String
+  academicYear        AcademicYear    @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  thumbnailUrl        String          @db.Text
+  demoVideoUrl        String          @db.Text
+  liveAppUrl          String?         @db.Text
+  repoUrl             String?         @db.Text
+  status              ProjectStatus   @default(DRAFT)
+  supervisorId        String
+  supervisor          User            @relation("ProjectSupervisor", fields: [supervisorId], references: [id], onDelete: Restrict)
+  reviewNotes         String?         @db.Text
+  verifiedAt          DateTime?
+  isFeatured          Boolean         @default(false)
+  isOpenForEstafet    Boolean         @default(false)
+  parentProjectId     String?
+  parentProject       Project?        @relation("EstafetParentChild", fields: [parentProjectId], references: [id], onDelete: SetNull)
+  childProjects       Project[]       @relation("EstafetParentChild")
+  members             ProjectMember[]
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([status])
+  @@index([prodiId])
+  @@index([academicYearId])
+  @@index([supervisorId])
+  @@index([isFeatured])
+  @@index([isOpenForEstafet])
+  @@index([parentProjectId])
+}
+
+model ProjectMember {
+  id         String  @id @default(cuid())
+  projectId  String
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleInTeam String
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}

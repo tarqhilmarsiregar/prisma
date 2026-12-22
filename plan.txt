@@ -1,0 +1,79 @@
+Implementation Plan: TIME Tech Showcase & Capstone Hub
+
+1. Goal & Architecture Summary
+
+Build TIME Tech Showcase & Capstone Hub (showcase.stmik-time.ac.id) for STMIK TIME using Next.js (App Router, TypeScript), Tailwind CSS, Prisma ORM (v6), and MariaDB/MySQL (via Docker compose.yaml).
+
+UI Language & Theme: Indonesian-first institutional copy with standard tech/accreditation terms (Verified by STMIK TIME, Estafet Proyek, Program Studi, Tech Stack) in a crisp light academic-tech palette (deep navy #0F172A, slate surfaces, cobalt #1D4ED8, verified emerald #059669).
+Authentication: Hybrid HttpOnly cookie session (jose HS256) trying CAMPUS_AUTH_API_URL first (POST { username, password }), mapping groups (administrator/prodi/lpm → ADMIN_LPM, dosen → DOSEN, mahasiswa → MAHASISWA), JIT-upserting User (authSource: CAMPUS_API), and falling back to local User (authSource: LOCAL) + bcryptjs.
+Media: Local thumbnail uploads in public/uploads/ (validated PNG/JPEG/WebP ≤ 5 MB, served via /api/uploads/[filename] for consistent dev/prod behavior) and YouTube/Google Drive URLs normalized to safe embeddable iframes.
+
+
+2. Step-by-Step Proposed Changes
+Step 1: Foundation, Docker MariaDB, Prisma Schema & Seed
+compose.yaml: mariadb:11 service on 127.0.0.1:3306 with healthcheck and persistent volume showcase_db_data.
+
+  
+.env.example & .env: DATABASE_URL, SESSION_SECRET, CAMPUS_AUTH_API_URL, CAMPUS_AUTH_JWT_SECRET, CAMPUS_AUTH_JWKS_URL, NEXT_PUBLIC_APP_URL.
+
+  
+Next.js App Router scaffold (src/, TypeScript, Tailwind CSS) + prisma@^6, @prisma/client@^6, jose, bcryptjs, lucide-react, zod, tsx.
+
+  
+prisma/schema.prisma: Exact enums (AuthSource, Role, ProjectType, ProjectStatus) and models (ProgramStudi, AcademicYear, User, Project with EstafetParentChild self-relation, ProjectMember with @@unique([projectId, userId])), plus query indexes for gallery filtering and CSV export.
+
+  
+prisma/seed.ts: Idempotent seed for:
+  
+  
+
+  
+ProgramStudi: Teknik Informatika (TI), Sistem Informasi (SI)
+
+  
+AcademicYear: 2025/2026 (isActive: true), 2024/2025 (isActive: false)
+
+  
+Local accounts: 1 ADMIN_LPM, 1 DOSEN, 1 MAHASISWA
+
+  
+3 sample PUBLISHED projects with local thumbnails in public/uploads/, YouTube demo URLs, ProjectMember rows, 1 featured item, and 1 Estafet-ready item.
+
+  
+
+  
+PROJECT_TRACKER.md: Root tracker updated after every phase.
+
+Step 2: Hybrid Auth & RBAC Middleware
+src/lib/prisma.ts: Singleton PrismaClient.
+src/lib/auth.ts: jose session signing/verification (time_showcase_session), getSession(), mapGroupsToRole(), and authenticateViaCampusApi() (supports token/access_token/data.token, optional CAMPUS_AUTH_JWT_SECRET or CAMPUS_AUTH_JWKS_URL verification, or server-to-server payload decode).
+src/app/api/auth/login/route.ts, logout/route.ts, me/route.ts.
+src/middleware.ts: Redirects unauthenticated users from /dashboard/* to /login, and strictly confines each role to /dashboard/mahasiswa, /dashboard/dosen, or /dashboard/lpm.
+src/app/login/page.tsx: Institutional login form with Campus SSO + Local Fallback flow.
+
+Step 3: Public Showcase & Project Detail
+src/lib/media.ts: Safe parser converting YouTube (watch?v=, youtu.be/, shorts/, embed/) and Google Drive (/file/d/<id>/, open?id=<id>) URLs into youtube-nocookie.com / drive.google.com/.../preview iframe URLs.
+src/components/Navbar.tsx, src/app/layout.tsx, src/app/globals.css: Shared responsive navigation and academic-tech design system.
+src/app/page.tsx: Hero with verified stats (Total Proyek Terverifikasi, Tech Stack Aktif, Proyek Siap Estafet), URL-driven search & filters (q, prodi, category, type, year, estafet), and project cards with "Verified by STMIK TIME" seal.
+src/app/showcase/[slug]/page.tsx: Embedded video player, Problem & Solution narrative, Team Members & Verified Supervisor, Tech Stack, Live/Repo links, "Copy Permalink untuk CV/LinkedIn" button, and bidirectional Estafet lineage (parent v1 + published child v2+ links).
+
+Step 4: Role Dashboards, Media Upload & CSV Export
+src/app/api/uploads/route.ts & src/app/api/uploads/[filename]/route.ts: Authenticated PNG/JPEG/WebP upload (magic-byte + 5 MB check) stored in public/uploads/ and served safely.
+Mahasiswa (/dashboard/mahasiswa + /api/projects/**):
+Create/edit projects, upload thumbnail, live-preview demo video URL, select supervisor (role = DOSEN), select optional Estafet parent (PUBLISHED + isOpenForEstafet = true), and add teammates via existing User search or NIM + Name (which upserts a stub MAHASISWA user with authSource: CAMPUS_API).
+Save as DRAFT or submit as PENDING_REVIEW; view status tracker and lecturer reviewNotes.
+Dosen (/dashboard/dosen + /api/dosen/projects/[id]/review):
+Tabbed queue of assigned projects (supervisorId === session.userId).
+1-Click Approve (status = PUBLISHED, verifiedAt = now()), Request Revision modal (saves reviewNotes, sets REVISION_NEEDED), and toggles for isFeatured and isOpenForEstafet.
+Admin / LPM (/dashboard/lpm + /api/lpm/**):
+Summary metrics grouped by ProgramStudi and AcademicYear.
+Master Data CRUD (ProgramStudi, AcademicYear, Local User accounts).
+Project governance (archive/unarchive, isFeatured, isOpenForEstafet).
+LAM INFOKOM Criterion 9 CSV Export (/api/lpm/export-csv): UTF-8 with BOM (\uFEFF) + formula-injection protection, defaulting to PUBLISHED projects with Prodi, Academic Year, and Status filters.
+
+3. Verification Plan
+
+After each step:
+
+Run npx tsc --noEmit and npm run build (plus npx prisma db push & npx prisma db seed in Step 1).
+Verify runtime endpoints and UI routes (POST /api/auth/login, RBAC redirects, /, /showcase/[slug], uploads, lecturer review, and /api/lpm/export-csv) against the running MariaDB container and Next.js server.

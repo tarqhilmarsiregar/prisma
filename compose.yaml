@@ -1,0 +1,22 @@
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DB_PORT:-3307}:3306"
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-showcase_db}
+      MARIADB_USER: ${DB_USER:-showcase_user}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-showcase_pass}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-showcase_root_pass}
+    volumes:
+      - showcase_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -u$$MARIADB_USER -p$$MARIADB_PASSWORD || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  showcase_db_data:
